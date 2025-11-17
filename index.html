@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Gamepad + Fullscreen Prototype</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color-scheme: dark;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at top, #222 0, #050509 60%);
+      color: #f5f5f5;
+    }
+
+    header {
+      padding: 0.75rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      background: rgba(0, 0, 0, 0.75);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(18px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      opacity: 0.9;
+    }
+
+    .subtitle {
+      font-size: 0.8rem;
+      opacity: 0.7;
+    }
+
+    #fsBtn {
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: radial-gradient(circle at top left, #3a82ff, #12131f);
+      color: #fff;
+      padding: 0.5rem 1.2rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    #fsBtn span {
+      font-size: 0.9em;
+    }
+
+    #fsBtn:active {
+      transform: translateY(1px);
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr);
+      gap: 1rem;
+      padding: 1rem;
+    }
+
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    #gameContainer {
+      border-radius: 1rem;
+      overflow: hidden;
+      background: radial-gradient(circle at top, #111, #050509);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: radial-gradient(circle at center, #05080f 0, #030308 70%);
+    }
+
+    #gameOverlay {
+      padding: 0.5rem 0.9rem 0.8rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      color: #a8b2ff;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
+    }
+
+    #hudStatus strong {
+      color: #ffffff;
+    }
+
+    #hudStatus span {
+      opacity: 0.75;
+    }
+
+    #hint {
+      opacity: 0.7;
+    }
+
+    #infoPanel {
+      border-radius: 1rem;
+      padding: 0.85rem 1rem;
+      background: radial-gradient(circle at top left, #182036, #080810);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      font-size: 0.78rem;
+    }
+
+    #status {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono", monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 260px;
+      overflow: auto;
+      padding: 0.5rem 0.6rem;
+      border-radius: 0.7rem;
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    #status::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    #status::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.3);
+      border-radius: 999px;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .pill {
+      border-radius: 999px;
+      padding: 0.15rem 0.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      opacity: 0.8;
+    }
+
+    .pill.ok {
+      border-color: #3dd68c;
+      color: #9ff2c7;
+    }
+
+    .pill.warn {
+      border-color: #ffb02e;
+      color: #ffe09a;
+    }
+
+    .pill.bad {
+      border-color: #ff4d4f;
+      color: #ffb3b3;
+    }
+
+    .sectionLabel {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      opacity: 0.75;
+    }
+      /* Pseudo fullscreen for sandboxed environments */
+    body.embedded-fullscreen {
+      overflow: hidden;
+    }
+
+    body.embedded-fullscreen header,
+    body.embedded-fullscreen #infoPanel {
+      display: none;
+    }
+
+    body.embedded-fullscreen main {
+      padding: 0;
+    }
+
+    body.embedded-fullscreen #gameContainer {
+      position: fixed;
+      inset: 0;
+      border-radius: 0;
+      box-shadow: none;
+      border: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="title">Gamepad Sandbox</div>
+      <div class="subtitle">Left stick / D-Pad moves the square · A/Bottom button dashes</div>
+    </div>
+    <button id="fsBtn" type="button">
+      <span>⛶</span>
+      <span>Toggle Fullscreen</span>
+    </button>
+  </header>
+
+  <main>
+    <section id="gameContainer">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
+      <div id="gameOverlay">
+        <div id="hudStatus">No gamepad yet · <span>Press any button on your controller</span></div>
+        <div id="hint">Collect the signal cores before they burn out · Arrow keys or gamepad · F for fullscreen</div>
+      </div>
+    </section>
+
+    <aside id="infoPanel">
+      <div class="sectionLabel">Status</div>
+      <div class="pill-row" id="supportPills"></div>
+      <div id="status">Looking for gamepads…
+
+Tips:
+• Press any button on your controller to wake it up.
+• Some browsers require HTTPS/localhost for the Gamepad API.
+• If nothing shows up, check browser settings or try Chrome/Edge/Firefox desktop.
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // --- Feature detection pills ---
+    const supportPills = document.getElementById("supportPills");
+    function makePill(label, level) {
+      const span = document.createElement("span");
+      span.className = `pill ${level}`;
+      span.textContent = label;
+      supportPills.appendChild(span);
+    }
+
+    if ("getGamepads" in navigator) {
+      makePill("Gamepad API", "ok");
+    } else {
+      makePill("Gamepad API missing", "bad");
+    }
+
+    if ("requestFullscreen" in document.documentElement) {
+      makePill("Fullscreen", "ok");
+    } else {
+      makePill("Fullscreen limited", "warn");
+    }
+
+    // --- Fullscreen handling ---
+    const fsBtn = document.getElementById("fsBtn");
+    const gameContainer = document.getElementById("gameContainer");
+
+    let pseudoFullscreen = false;
+
+    function canUseNativeFullscreen() {
+      return document.fullscreenEnabled && !!gameContainer.requestFullscreen && window.self === window.top;
+    }
+
+    function enterPseudoFullscreen() {
+      document.body.classList.add("embedded-fullscreen");
+      pseudoFullscreen = true;
+    }
+
+    function exitPseudoFullscreen() {
+      document.body.classList.remove("embedded-fullscreen");
+      pseudoFullscreen = false;
+    }
+
+    function toggleFullscreen() {
+      if (canUseNativeFullscreen()) {
+        const elem = gameContainer; // keeps fullscreen tight around the sandbox
+        if (!document.fullscreenElement) {
+          elem.requestFullscreen().catch(err => {
+            console.warn("Fullscreen error", err);
+          });
+        } else {
+          document.exitFullscreen && document.exitFullscreen();
+        }
+      } else {
+        // Fallback for sandboxed/embedded environments (like ChatGPT canvas)
+        if (pseudoFullscreen) {
+          exitPseudoFullscreen();
+        } else {
+          enterPseudoFullscreen();
+        }
+      }
+    }
+
+    fsBtn.addEventListener("click", toggleFullscreen);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "f" || e.key === "F") {
+        toggleFullscreen();
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      const action = keyMap[e.key];
+      if (action) {
+        keyboardState[action] = true;
+        e.preventDefault();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      const action = keyMap[e.key];
+      if (action) {
+        keyboardState[action] = false;
+        e.preventDefault();
+      }
+    });
+
+    // --- Gamepad logic ---
+    const statusEl = document.getElementById("status");
+    const hudStatus = document.getElementById("hudStatus");
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let activeGamepadIndex = null;
+    const keyboardState = {
+      up: false,
+      down: false,
+      left: false,
+      right: false,
+      dash: false,
+    };
+    const keyMap = {
+      ArrowUp: "up",
+      ArrowDown: "down",
+      ArrowLeft: "left",
+      ArrowRight: "right",
+      w: "up",
+      s: "down",
+      a: "left",
+      d: "right",
+      " ": "dash",
+    };
+
+    const player = {
+      x: canvas.width / 2,
+      y: canvas.height / 2,
+      size: 40,
+      speed: 6,
+      dashBoost: 2.2,
+      dashDecay: 0.92,
+      dash: 1,
+    };
+
+    const mechanic = {
+      score: 0,
+      combo: 1,
+      comboTimer: 0,
+      comboWindow: 2800,
+      energy: 65,
+      energyDrainPerSecond: 3.4,
+      energyGainPerOrb: 12,
+    };
+
+    const signalOrbs = [];
+    const pulseRings = [];
+    const MAX_ORBS = 4;
+    let controllerLabel = "No gamepad yet";
+    let lastFrame = null;
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function padScore(value) {
+      return value.toString().padStart(5, "0");
+    }
+
+    function refreshOverlay() {
+      const comboText = mechanic.combo > 1.05 ? ` · Combo x${mechanic.combo.toFixed(1)}` : "";
+      hudStatus.innerHTML = `<strong>Energy:</strong> ${Math.round(mechanic.energy)}% · Score ${padScore(mechanic.score)}${comboText}<span style="opacity:0.65; margin-left:0.5rem;">${controllerLabel}</span>`;
+    }
+
+    function spawnOrb() {
+      const margin = 80;
+      const radius = 14 + Math.random() * 12;
+      const ttl = 6000 + Math.random() * 4000;
+      signalOrbs.push({
+        x: margin + Math.random() * (canvas.width - margin * 2),
+        y: margin + Math.random() * (canvas.height - margin * 2),
+        radius,
+        baseRadius: radius,
+        ttl,
+        maxTtl: ttl,
+        spawnedAt: performance.now(),
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    function ensureOrbCount() {
+      while (signalOrbs.length < MAX_ORBS) {
+        spawnOrb();
+      }
+    }
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function formatGamepadInfo(gp) {
+      if (!gp) return "No active gamepad";
+      const lines = [];
+      lines.push(`ID: ${gp.id}`);
+      lines.push(`Index: ${gp.index}`);
+      lines.push(`Buttons: ${gp.buttons.length}, Axes: ${gp.axes.length}`);
+      lines.push("\nButtons (pressed=1.0):");
+      gp.buttons.forEach((b, i) => {
+        if (b.pressed) {
+          lines.push(`• #${i} = ${b.value.toFixed(2)}`);
+        }
+      });
+      if (!gp.buttons.some(b => b.pressed)) {
+        lines.push("• (none pressed)");
+      }
+      lines.push("\nAxes:");
+      for (let i = 0; i < gp.axes.length; i += 2) {
+        const x = gp.axes[i]?.toFixed(2) ?? "0.00";
+        const y = gp.axes[i + 1]?.toFixed(2) ?? "0.00";
+        lines.push(`• Pair ${i / 2}: x=${x}, y=${y}`);
+      }
+      return lines.join("\n");
+    }
+
+    window.addEventListener("gamepadconnected", (e) => {
+      const gp = e.gamepad;
+      activeGamepadIndex = gp.index;
+      controllerLabel = `🎮 ${gp.id}`;
+      refreshOverlay();
+      setStatus(formatGamepadInfo(gp));
+    });
+
+    window.addEventListener("gamepaddisconnected", (e) => {
+      if (activeGamepadIndex === e.gamepad.index) {
+        activeGamepadIndex = null;
+        controllerLabel = "Controller disconnected";
+        refreshOverlay();
+        setStatus("Gamepad disconnected\n\nReconnect or press any button on another controller.");
+      }
+    });
+
+    function getActiveGamepad() {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      if (activeGamepadIndex != null && pads[activeGamepadIndex]) {
+        return pads[activeGamepadIndex];
+      }
+      // Fallback: first non-null pad
+      for (const gp of pads) {
+        if (gp) return gp;
+      }
+      return null;
+    }
+
+    // --- Simple "mechanic sandbox" loop ---
+    function updateFromKeyboard() {
+      const mx = (keyboardState.right ? 1 : 0) - (keyboardState.left ? 1 : 0);
+      const my = (keyboardState.down ? 1 : 0) - (keyboardState.up ? 1 : 0);
+      if (mx === 0 && my === 0) {
+        return false;
+      }
+
+      const length = Math.hypot(mx, my) || 1;
+      const dashFactor = keyboardState.dash ? 1.35 : 1;
+      const factor = player.speed * 0.85 * dashFactor;
+      player.x += (mx / length) * factor;
+      player.y += (my / length) * factor;
+
+      const pad = player.size / 2 + 8;
+      player.x = Math.max(pad, Math.min(canvas.width - pad, player.x));
+      player.y = Math.max(pad, Math.min(canvas.height - pad, player.y));
+      controllerLabel = "Keyboard mode";
+
+      return true;
+    }
+
+    function updateFromGamepad() {
+      const gp = getActiveGamepad();
+      if (!gp) {
+        if (!updateFromKeyboard()) {
+          controllerLabel = "No gamepad detected";
+        }
+        return;
+      }
+
+      controllerLabel = `🎮 ${gp.id}`;
+      setStatus(formatGamepadInfo(gp));
+
+      // Axes: left stick
+      const lx = gp.axes[0] || 0;
+      const ly = gp.axes[1] || 0;
+
+      // D-pad (typical mapping 12–15)
+      let dx = 0, dy = 0;
+      if (gp.buttons[14]?.pressed) dx -= 1; // left
+      if (gp.buttons[15]?.pressed) dx += 1; // right
+      if (gp.buttons[12]?.pressed) dy -= 1; // up
+      if (gp.buttons[13]?.pressed) dy += 1; // down
+
+      const stickDeadZone = 0.2;
+      let mx = Math.abs(lx) > stickDeadZone ? lx : 0;
+      let my = Math.abs(ly) > stickDeadZone ? ly : 0;
+
+      mx += dx;
+      my += dy;
+
+      // Dash on button 0 (A / bottom) or right bumper (5)
+      const dashPressed = gp.buttons[0]?.pressed || gp.buttons[5]?.pressed;
+      if (dashPressed) {
+        player.dash = Math.min(player.dash + 0.15, 3.5);
+      }
+      player.dash = 1 + (player.dash - 1) * player.dashDecay;
+
+      const factor = player.speed * player.dash;
+      player.x += mx * factor;
+      player.y += my * factor;
+
+      // Clamp
+      const pad = player.size / 2 + 8;
+      player.x = Math.max(pad, Math.min(canvas.width - pad, player.x));
+      player.y = Math.max(pad, Math.min(canvas.height - pad, player.y));
+    }
+
+    function updateMechanic(delta) {
+      ensureOrbCount();
+
+      mechanic.energy = clamp(
+        mechanic.energy - mechanic.energyDrainPerSecond * (delta / 1000),
+        0,
+        100
+      );
+
+      if (mechanic.comboTimer > 0) {
+        mechanic.comboTimer = Math.max(0, mechanic.comboTimer - delta);
+        if (mechanic.comboTimer === 0) {
+          mechanic.combo = 1;
+        }
+      }
+
+      for (let i = pulseRings.length - 1; i >= 0; i--) {
+        pulseRings[i].age += delta;
+        if (pulseRings[i].age >= pulseRings[i].duration) {
+          pulseRings.splice(i, 1);
+        }
+      }
+
+      const playerRadius = player.size * 0.55;
+
+      for (let i = signalOrbs.length - 1; i >= 0; i--) {
+        const orb = signalOrbs[i];
+        orb.ttl -= delta;
+
+        if (orb.ttl <= 0) {
+          signalOrbs.splice(i, 1);
+          mechanic.combo = 1;
+          mechanic.comboTimer = 0;
+          mechanic.energy = clamp(mechanic.energy - 7, 0, 100);
+          continue;
+        }
+
+        const distance = Math.hypot(player.x - orb.x, player.y - orb.y);
+        if (distance < playerRadius + orb.radius) {
+          signalOrbs.splice(i, 1);
+          mechanic.score += Math.round(40 * mechanic.combo);
+          mechanic.energy = clamp(mechanic.energy + mechanic.energyGainPerOrb, 0, 100);
+          mechanic.combo = clamp(mechanic.combo + 0.35, 1, 5);
+          mechanic.comboTimer = mechanic.comboWindow;
+          pulseRings.push({
+            x: orb.x,
+            y: orb.y,
+            age: 0,
+            duration: 650,
+          });
+        }
+      }
+    }
+
+    function render(now) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Background grid
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.05)";
+      ctx.lineWidth = 1;
+      const step = 40;
+      for (let x = 0; x < canvas.width; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(canvas.width, y + 0.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Pulse rings from collected orbs
+      pulseRings.forEach((ring) => {
+        const t = clamp(ring.age / ring.duration, 0, 1);
+        const radius = 15 + t * 140;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 0.8 - t);
+        ctx.strokeStyle = "rgba(80, 150, 255, 0.7)";
+        ctx.lineWidth = 1.5 + t * 3;
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Energy orbs
+      signalOrbs.forEach((orb) => {
+        const lifeRatio = clamp(orb.ttl / orb.maxTtl, 0, 1);
+        const flicker = 0.85 + Math.sin((now - orb.spawnedAt) * 0.009 + orb.phase) * 0.15;
+        const radius = orb.baseRadius * flicker;
+        const gradient = ctx.createRadialGradient(
+          orb.x,
+          orb.y,
+          radius * 0.2,
+          orb.x,
+          orb.y,
+          radius * 1.6
+        );
+        gradient.addColorStop(0, "rgba(180, 240, 255, 0.95)");
+        gradient.addColorStop(0.5, "rgba(90, 150, 255, 0.45)");
+        gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+        ctx.save();
+        ctx.globalAlpha = 0.4 + lifeRatio * 0.6;
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(orb.x, orb.y, radius * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(150, 205, 255, ${0.5 + lifeRatio * 0.4})`;
+        ctx.lineWidth = 1.5 + (1 - lifeRatio) * 2.5;
+        ctx.beginPath();
+        ctx.arc(orb.x, orb.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Player
+      const s = player.size;
+      const half = s / 2;
+      const energyRatio = mechanic.energy / 100;
+      const gradient = ctx.createRadialGradient(
+        player.x - half / 3,
+        player.y - half / 3,
+        4,
+        player.x,
+        player.y,
+        s * 1.2
+      );
+      gradient.addColorStop(0, `rgba(90, 208, 255, ${0.65 + 0.35 * energyRatio})`);
+      gradient.addColorStop(0.4, `rgba(40, 120, 255, ${0.8 + 0.2 * energyRatio})`);
+      gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+      ctx.save();
+      ctx.fillStyle = gradient;
+      ctx.fillRect(player.x - s, player.y - s, s * 2, s * 2);
+      ctx.restore();
+
+      ctx.save();
+      ctx.fillStyle = `rgba(11, 15, 28, ${0.85 + 0.15 * energyRatio})`;
+      ctx.fillRect(player.x - half, player.y - half, s, s);
+      ctx.strokeStyle = `rgba(173, 216, 255, ${0.6 + 0.35 * energyRatio})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(player.x - half + 1, player.y - half + 1, s - 2, s - 2);
+      ctx.restore();
+
+      // Center marker
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.2)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, 0);
+      ctx.lineTo(canvas.width / 2, canvas.height);
+      ctx.moveTo(0, canvas.height / 2);
+      ctx.lineTo(canvas.width, canvas.height / 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Energy bar + instructions
+      const barX = 24;
+      const barY = 24;
+      const barWidth = 220;
+      const barHeight = 8;
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.fillRect(barX, barY, barWidth, barHeight);
+      ctx.shadowColor = "rgba(90, 180, 255, 0.7)";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "rgba(90, 200, 255, 0.9)";
+      ctx.fillRect(barX, barY, barWidth * energyRatio, barHeight);
+      ctx.restore();
+
+      ctx.save();
+      ctx.font = "600 14px 'Segoe UI', system-ui";
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.fillText(`Reactor: ${Math.round(mechanic.energy)}%`, barX, barY - 6);
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.fillText(
+        "Collect signal cores to keep the reactor stable",
+        barX,
+        barY + 28
+      );
+      ctx.restore();
+    }
+
+    function loop(now) {
+      if (lastFrame == null) {
+        lastFrame = now;
+      }
+      const delta = Math.min(now - lastFrame, 140);
+      lastFrame = now;
+
+      updateFromGamepad();
+      updateMechanic(delta);
+      render(now);
+      refreshOverlay();
+
+      requestAnimationFrame(loop);
+    }
+
+    refreshOverlay();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
